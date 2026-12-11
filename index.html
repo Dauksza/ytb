@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyTube</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="Menu">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M21 6H3V5h18v1zm0 5H3v1h18v-1zm0 6H3v1h18v-1z"/></svg>
+  </button>
+  <a class="logo" href="#/">
+    <span class="logo-play">
+      <svg viewBox="0 0 28 20" width="30" height="21"><path fill="#f00" d="M27.4 3.1c-.3-1.2-1.2-2.1-2.4-2.4C22.8 0 14 0 14 0S5.2 0 3 .7C1.8 1 1 2 .6 3.1.1 5.4.1 10 .1 10s0 4.6.5 6.9c.3 1.2 1.2 2.1 2.4 2.4C5.2 20 14 20 14 20s8.8 0 11-.7c1.2-.3 2.1-1.2 2.4-2.4.5-2.3.5-6.9.5-6.9s0-4.6-.5-6.9z"/><path fill="#fff" d="M11.2 14.3 18.5 10l-7.3-4.3v8.6z"/></svg>
+    </span>
+    <span class="logo-text">MyTube</span>
+    <sup class="logo-country">US</sup>
+  </a>
+  <form class="searchbar" id="searchForm">
+    <input type="text" id="searchInput" placeholder="Search" autocomplete="off">
+    <button type="submit" class="search-btn" aria-label="Search">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M20.87 20.17l-5.59-5.59A6.94 6.94 0 0016 10.5 7.5 7.5 0 108.5 18c1.99 0 3.78-.83 5.07-2.16l5.59 5.58.71-.7zM10.5 17a6.5 6.5 0 110-13 6.5 6.5 0 010 13z"/></svg>
+    </button>
+  </form>
+  <div class="topbar-right">
+    <a class="top-link" href="#/forum">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>
+      <span>Forum</span>
+    </a>
+    <button class="add-btn" id="addBtn">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M14 13h-3v3H9.5v-3h-3v-1.5h3v-3H11v3h3V13zm3-7H3v12h14v-6.39l4 1.83V8.56l-4 1.83V6m1-1v3.83L22 7v8l-4-1.83V19H2V5h16z"/></svg>
+      <span>Add videos</span>
+    </button>
+    <a class="user-chip" id="userChip" href="#/profile" hidden>
+      <span class="avatar avatar-sm" id="userChipAvatar"></span>
+      <span id="userChipName"></span>
+    </a>
+    <button class="ghost-btn" id="signinBtn">Sign in</button>
+  </div>
+</header>
+
+<!-- ============================== HOME ============================== -->
+<main class="page" id="homePage">
+  <aside class="sidebar" id="homeSidebar">
+    <nav class="side-nav">
+      <a class="side-item active" href="#/">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 10v10h5v-6h6v6h5V10L12 3z"/></svg>
+        Home
+      </a>
+      <a class="side-item" href="#/forum">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>
+        Forum
+      </a>
+      <a class="side-item" href="#/" data-soon="1">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M14.97 16.95 10 13.87V7h2v5.76l4.03 2.49-1.06 1.7zM12 3c-4.96 0-9 4.04-9 9s4.04 9 9 9 9-4.04 9-9-4.04-9-9-9m0-1c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/></svg>
+        Watch later
+      </a>
+    </nav>
+    <div class="sidebar-ad" id="homeSidebarAd"></div>
+  </aside>
+
+  <section class="content">
+    <div class="chips" id="chips">
+      <button class="chip active" data-cat="all">All</button>
+      <button class="chip" data-cat="music">Music</button>
+      <button class="chip" data-cat="gaming">Gaming</button>
+      <button class="chip" data-cat="tech">Tech</button>
+      <button class="chip" data-cat="news">News</button>
+    </div>
+    <div class="video-grid" id="videoGrid"></div>
+    <div class="empty-state" id="emptyState" hidden>
+      <h2>No videos yet</h2>
+      <p>Click <strong>Add videos</strong> to paste YouTube links or upload a JSON file.</p>
+      <button class="primary-btn" id="emptyAddBtn">Add videos</button>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== WATCH ============================== -->
+<main class="page watch-page" id="watchPage" hidden>
+  <div class="watch-layout">
+    <div class="watch-main">
+      <div class="player-shell">
+        <div id="playerAd" class="player-ad" hidden></div>
+        <div id="playerMount"></div>
+      </div>
+      <h1 class="watch-title" id="watchTitle"></h1>
+      <div class="watch-meta-row">
+        <div class="watch-channel">
+          <div class="avatar" id="watchAvatar"></div>
+          <div>
+            <div class="channel-name" id="watchChannel"></div>
+            <div class="channel-subs" id="watchSubs"></div>
+          </div>
+          <button class="subscribe-btn">Subscribe</button>
+        </div>
+        <div class="watch-actions">
+          <button class="pill-btn" id="likeBtn">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M18.77 11h-4.23l1.52-4.94A1.54 1.54 0 0 0 14.6 4c-.44 0-.88.19-1.18.52L7 11H3v10h4h12.28c.96 0 1.79-.68 1.97-1.63l1.34-7A2 2 0 0 0 20.62 11z"/></svg>
+            <span id="likeCount"></span>
+          </button>
+          <button class="pill-btn" id="shareBtn">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M15 5.63 20.66 12 15 18.37V15h-1c-3.96 0-7.14 1-9.75 3.09 1.84-4.07 5.11-6.4 9.89-7.1l.86-.13V5.63M14 3v6.11C6.83 10.16 3.7 15.28 3 21c2.55-3.48 6.24-5 11-5v5l8-9-8-9z"/></svg>
+            Share
+          </button>
+          <a class="pill-btn" id="discussBtn" href="#/forum">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+            Discuss
+          </a>
+        </div>
+      </div>
+      <div class="watch-description" id="watchDescription"></div>
+      <div class="watch-ads" id="watchBannerAd"></div>
+    </div>
+    <div class="watch-side">
+      <div class="side-ad-slot" id="watchSideAd"></div>
+      <h2 class="related-title">Up next</h2>
+      <div class="related-list" id="relatedList"></div>
+    </div>
+  </div>
+</main>
+
+<!-- ============================== FORUM ============================== -->
+<main class="page" id="forumPage" hidden>
+  <section class="forum-wrap">
+    <div class="forum-head">
+      <div>
+        <h1>Community forum</h1>
+        <p class="forum-sub">Talk about videos, share links, meet people.</p>
+      </div>
+      <button class="primary-btn" id="newThreadBtn">+ New thread</button>
+    </div>
+    <div class="thread-list" id="threadList"></div>
+    <div class="empty-state" id="forumEmpty" hidden>
+      <h2>No threads yet</h2>
+      <p>Be the first to start a conversation.</p>
+      <button class="primary-btn" id="forumEmptyBtn">+ New thread</button>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== THREAD ============================== -->
+<main class="page" id="threadPage" hidden>
+  <section class="forum-wrap thread-view">
+    <a class="back-link" href="#/forum">← All threads</a>
+    <h1 class="thread-title" id="threadTitle"></h1>
+    <div id="threadPosts"></div>
+    <div class="reply-box" id="replyBox">
+      <textarea id="replyInput" rows="3" placeholder="Write a reply…"></textarea>
+      <div class="reply-actions">
+        <button class="primary-btn" id="replyBtn">Reply</button>
+      </div>
+    </div>
+    <div class="thread-side-ad" id="threadAd"></div>
+  </section>
+</main>
+
+<!-- ============================== PROFILE ============================== -->
+<main class="page" id="profilePage" hidden>
+  <section class="profile-wrap">
+    <div class="profile-head">
+      <div class="avatar avatar-xl" id="profileAvatar"></div>
+      <div>
+        <h1 id="profileName"></h1>
+        <div class="profile-meta" id="profileMeta"></div>
+        <p class="profile-bio" id="profileBio"></p>
+      </div>
+      <div class="profile-actions" id="profileActions"></div>
+    </div>
+    <h2 class="section-title">Threads started</h2>
+    <div class="thread-list compact" id="profileThreads"></div>
+    <h2 class="section-title">Videos added</h2>
+    <div class="video-grid" id="profileVideos"></div>
+  </section>
+</main>
+
+<!-- ============================== SIGN IN ============================== -->
+<main class="page" id="signinPage" hidden>
+  <section class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-auth="signin">Sign in</button>
+        <button class="auth-tab" data-auth="signup">Create account</button>
+      </div>
+      <form id="authForm">
+        <label class="field-label" for="authUser">Username</label>
+        <input id="authUser" type="text" maxlength="24" autocomplete="username" placeholder="coolname" required>
+        <label class="field-label" for="authPass">Password</label>
+        <input id="authPass" type="password" minlength="6" autocomplete="current-password" placeholder="At least 6 characters" required>
+        <label class="field-label" for="authBio" id="bioLabel" hidden>Bio (optional)</label>
+        <input id="authBio" type="text" maxlength="140" placeholder="Tell people about yourself" hidden>
+        <div class="auth-error" id="authError" hidden></div>
+        <button class="primary-btn auth-submit" id="authSubmit" type="submit">Sign in</button>
+      </form>
+      <p class="auth-note" id="authNote"></p>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== ADD VIDEOS MODAL ============================== -->
+<div class="modal-backdrop" id="addModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Add videos</h2>
+      <button class="icon-btn" id="modalClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="m12.71 12 8.15 8.15-.71.71L12 12.71l-8.15 8.15-.71-.71L11.29 12 3.15 3.85l.71-.71L12 11.29l8.15-8.15.71.71L12.71 12z"/></svg>
+      </button>
+    </div>
+    <label class="modal-label" for="linkInput">Paste YouTube links (one per line)</label>
+    <textarea id="linkInput" rows="5" placeholder="https://www.youtube.com/watch?v=...
+https://youtu.be/..."></textarea>
+    <div class="modal-or">— or —</div>
+    <label class="upload-drop" id="uploadDrop">
+      <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+      <svg viewBox="0 0 24 24" width="32" height="32"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+      <span><strong>Upload a JSON file</strong><br>Array of URLs, or objects with <code>url</code>, <code>title</code>, <code>channel</code>, <code>category</code>, <code>description</code></span>
+    </label>
+    <div class="modal-actions">
+      <button class="ghost-btn" id="modalCancel">Cancel</button>
+      <button class="primary-btn" id="addLinksBtn">Add videos</button>
+    </div>
+    <div class="modal-error" id="modalError" hidden></div>
+  </div>
+</div>
+
+<!-- ============================== NEW THREAD MODAL ============================== -->
+<div class="modal-backdrop" id="threadModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h2>New thread</h2>
+      <button class="icon-btn" id="threadModalClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="m12.71 12 8.15 8.15-.71.71L12 12.71l-8.15 8.15-.71-.71L11.29 12 3.15 3.85l.71-.71L12 11.29l8.15-8.15.71.71L12.71 12z"/></svg>
+      </button>
+    </div>
+    <label class="field-label" for="threadTitleInput">Title</label>
+    <input id="threadTitleInput" type="text" maxlength="120" placeholder="What's on your mind?">
+    <label class="field-label" for="threadBodyInput">First post</label>
+    <textarea id="threadBodyInput" rows="5" placeholder="Start the discussion…"></textarea>
+    <div class="modal-actions">
+      <button class="ghost-btn" id="threadModalCancel">Cancel</button>
+      <button class="primary-btn" id="threadCreateBtn">Post thread</button>
+    </div>
+    <div class="modal-error" id="threadModalError" hidden></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

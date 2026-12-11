@@ -1,0 +1,18 @@
+{
+  "videos": [
+    {
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "Rick Astley - Never Gonna Give You Up",
+      "channel": "Rick Astley",
+      "category": "music",
+      "description": "The official video for Never Gonna Give You Up."
+    },
+    {
+      "url": "https://youtu.be/jNQXAC9IVRw",
+      "title": "Me at the zoo",
+      "channel": "jawed",
+      "category": "news"
+    },
+    "https://www.youtube.com/watch?v=9bZkp7q19f0"
+  ]
+}
