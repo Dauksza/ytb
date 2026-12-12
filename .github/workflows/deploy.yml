@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       initialize:
-        description: "Initialize missing D1 tables without dropping existing data"
+        description: "Initialize D1 tables; create missing catalog database on preview only"
         type: boolean
         default: false
 
@@ -30,8 +30,8 @@ jobs:
       D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME || 'ytboob-db' }}
       D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
