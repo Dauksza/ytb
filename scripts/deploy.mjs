@@ -42,7 +42,7 @@ try {
     console.log("Available D1 database names:", databases.map(d => d.name).join(", ") || "(none)");
     if (matching.length === 0 && args.has("--initialize") && !production && !process.env.D1_DATABASE_ID) {
       console.log("Creating requested preview catalog database:", dbName);
-      wrangler(["d1", "create", dbName]);
+      wrangler(["d1", "create", dbName, "--update-config=false"]);
       databases = wrangler(["d1", "list", "--json"], true);
       matching = databases.filter(d => d.name === dbName);
     }
