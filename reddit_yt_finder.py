@@ -33,7 +33,6 @@ import urllib.parse
 import urllib.request
 
 API_BASE = "https://arctic-shift.photon-reddit.com/api/posts/search"
-FIELDS = "id,subreddit,author,title,selftext,url,created_utc,score,num_comments"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -52,7 +51,7 @@ def parse_args():
     )
     ap.add_argument("--subreddit", help="Subreddit name(s), comma separated (e.g. space or movies,anime)")
     ap.add_argument("--search", help="Search word(s); all words must appear in title, selftext or URL. Omit to keep every post that has a YouTube link.")
-    ap.add_argument("--max-pages", type=int, default=25, help="Max pages per subreddit (100 posts/page, default 25)")
+    ap.add_argument("--max-pages", type=int, default=40, help="Max pages per subreddit (50 posts/page, default 40)")
     ap.add_argument("--delay", type=float, default=10.0, help="Seconds to wait between pages (default 10)")
     ap.add_argument("--validate", action="store_true", help="Check each video via YouTube oEmbed and keep only playable ones (adds titles/authors/thumbnails)")
     ap.add_argument("--workers", type=int, default=2, help="Parallel workers for --validate (default 2)")
@@ -61,9 +60,11 @@ def parse_args():
     return ap.parse_args()
 
 
-def fetch_posts(params, tries=6):
-    url = f"{API_BASE}?{urllib.parse.urlencode(params)}"
+def fetch_posts(base_params, tries=6):
     for attempt in range(1, tries + 1):
+        page_limit = 50 if attempt == 1 else 25
+        params = dict(base_params, limit=page_limit)
+        url = f"{API_BASE}?{urllib.parse.urlencode(params)}"
         req = urllib.request.Request(url, headers=HEADERS)
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
@@ -76,7 +77,7 @@ def fetch_posts(params, tries=6):
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")[:200]
             wait = min(10 * attempt, 60)
-            print(f"  HTTP {e.code} (attempt {attempt}/{tries}): {body} — waiting {wait}s...")
+            print(f"  HTTP {e.code} (attempt {attempt}/{tries}, limit {page_limit}): {body} — waiting {wait}s...")
             time.sleep(wait)
         except Exception as e:
             wait = min(10 * attempt, 60)
@@ -135,11 +136,11 @@ def scan_subreddit(subreddit, terms, max_pages, delay, cache_file, resume):
             print("Could not read checkpoint, starting fresh.")
 
     for page in range(1, max_pages + 1):
-        params = {"subreddit": subreddit, "limit": 100, "sort": "desc", "fields": FIELDS}
+        base_params = {"subreddit": subreddit, "sort": "desc"}
         if before:
-            params["before"] = int(before)
+            base_params["before"] = int(before)
 
-        posts = fetch_posts(params)
+        posts = fetch_posts(base_params)
         if not posts:
             print(f"  Stopping after page {page} ({len(found)} links collected).")
             break
