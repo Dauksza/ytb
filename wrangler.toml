@@ -1,6 +1,8 @@
-name = "ytboob"
+name = "ytboob-ytb-preview"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+# Placeholder only: npm run deploy resolves the verified D1 UUID and writes a temporary config.
 
 [[d1_databases]]
 binding = "DB"
@@ -8,7 +10,7 @@ database_name = "ytboob-db"
 database_id = "<YOUR_D1_DATABASE_ID>"
 
 [triggers]
-crons = ["0 */6 * * *"]
+crons = []
 
 # Secrets (set with `npx wrangler secret put <NAME>`):
 #   STRIPE_PRO_LINK       - your Stripe Payment Link for /pro checkout
