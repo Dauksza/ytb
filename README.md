@@ -14,9 +14,9 @@ npm run check
 npm run deploy:dry-run
 ```
 
-If the intended D1 database does not exist, explicitly create it with `npx wrangler d1 create ytboob-db`. If your intended database uses a different name, set `D1_DATABASE_NAME` in your environment. Optionally set `D1_DATABASE_ID` to enforce the expected UUID. Do not bind the catalog-review database as the live catalog.
+If the intended D1 database does not exist, the explicit preview initialization command below creates it automatically. Without initialization, the script only discovers existing databases. If your intended database uses a different name, set `D1_DATABASE_NAME` in your environment. Optionally set `D1_DATABASE_ID` to enforce the expected UUID. Do not bind the catalog-review database as the live catalog.
 
-Preview (initializes missing tables without deleting existing records):
+Preview (creates the named database if missing, initializes missing tables without deleting existing records):
 
 ```powershell
 npm run deploy -- --initialize
@@ -42,7 +42,7 @@ The script refuses an empty catalog or invalid schema. Cloudflare may require ma
 
 Repository Settings > Secrets and variables > Actions: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository secrets. Use a scoped Cloudflare token with Workers Scripts edit, D1 edit, account read and Workers Routes edit on the intended zone for production; do not put tokens in tracked files. D1_DATABASE_NAME and D1_DATABASE_ID are optional repository variables.
 
-Run Deploy Cloudflare Worker from Actions. Leave production unchecked for a preview. Check initialize only to create missing tables. Enable production only after preview and integration checks.
+Run Deploy Cloudflare Worker from Actions. Leave production unchecked for a preview. Check initialize to create missing tables and, for preview only, create the named database if it does not exist. Enable production only after preview and integration checks.
 
 ## Optional Stripe Pro
 
