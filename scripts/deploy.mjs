@@ -36,10 +36,17 @@ try {
   save();
   let id = "00000000-0000-4000-8000-000000000000";
   if (!dry) {
-    const databases = wrangler(["d1", "list", "--json"], true);
+    let databases = wrangler(["d1", "list", "--json"], true);
     if (!Array.isArray(databases)) throw new Error("Unexpected D1 list response.");
-    const matching = databases.filter(d => d.name === dbName);
-    if (matching.length !== 1) throw new Error("Expected exactly one D1 database named " + dbName + ". Create it explicitly or set D1_DATABASE_NAME.");
+    let matching = databases.filter(d => d.name === dbName);
+    console.log("Available D1 database names:", databases.map(d => d.name).join(", ") || "(none)");
+    if (matching.length === 0 && args.has("--initialize") && !production && !process.env.D1_DATABASE_ID) {
+      console.log("Creating requested preview catalog database:", dbName);
+      wrangler(["d1", "create", dbName]);
+      databases = wrangler(["d1", "list", "--json"], true);
+      matching = databases.filter(d => d.name === dbName);
+    }
+    if (matching.length !== 1) throw new Error("Expected exactly one D1 database named " + dbName + ". For preview, use --initialize to create it, or set D1_DATABASE_NAME to the intended existing catalog database.");
     id = matching[0].uuid || matching[0].id;
     if (!/^[0-9a-f-]{36}$/i.test(id || "")) throw new Error("Invalid database UUID.");
     if (process.env.D1_DATABASE_ID && process.env.D1_DATABASE_ID !== id) throw new Error("Database ID mismatch.");
