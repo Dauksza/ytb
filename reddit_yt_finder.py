@@ -12,7 +12,7 @@ matches your search word client-side (title, selftext and URL). This is the
 same reliable approach as walking the history with `before` pagination.
 
 Usage examples:
-    python reddit_yt_finder.py --subreddit space --search "moon" --max-pages 40
+    python reddit_yt_finder.py --subreddit space --search "moon" --max-pages 25
     python reddit_yt_finder.py --subreddit movies,documentaries --search "trailer"
     python reddit_yt_finder.py --subreddit space --max-pages 10 --validate
     python reddit_yt_finder.py            # interactive: asks for inputs
@@ -35,6 +35,11 @@ import urllib.request
 API_BASE = "https://arctic-shift.photon-reddit.com/api/posts/search"
 FIELDS = "id,subreddit,author,title,selftext,url,created_utc,score,num_comments"
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json",
+}
+
 YT_REGEX = re.compile(
     r"(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?v=|shorts/|live/|embed/)"
     r"|youtu\.be/)([A-Za-z0-9_-]{11})"
@@ -47,28 +52,19 @@ def parse_args():
     )
     ap.add_argument("--subreddit", help="Subreddit name(s), comma separated (e.g. space or movies,anime)")
     ap.add_argument("--search", help="Search word(s); all words must appear in title, selftext or URL. Omit to keep every post that has a YouTube link.")
-    ap.add_argument("--max-pages", type=int, default=40, help="Max pages per subreddit (100 posts/page, default 40)")
-    ap.add_argument("--after", help="Only posts created after this date, YYYY-MM-DD")
-    ap.add_argument("--before", help="Only posts created before this date, YYYY-MM-DD")
-    ap.add_argument("--delay", type=float, default=4.0, help="Seconds to wait between pages (default 4)")
+    ap.add_argument("--max-pages", type=int, default=25, help="Max pages per subreddit (100 posts/page, default 25)")
+    ap.add_argument("--delay", type=float, default=10.0, help="Seconds to wait between pages (default 10)")
     ap.add_argument("--validate", action="store_true", help="Check each video via YouTube oEmbed and keep only playable ones (adds titles/authors/thumbnails)")
-    ap.add_argument("--workers", type=int, default=8, help="Parallel workers for --validate (default 8)")
+    ap.add_argument("--workers", type=int, default=2, help="Parallel workers for --validate (default 2)")
     ap.add_argument("--output", help="Output JSON file name (default: auto)")
     ap.add_argument("--resume", action="store_true", help="Resume from the checkpoint file instead of starting over")
     return ap.parse_args()
 
 
-def date_to_ts(value):
-    try:
-        return int(dt.datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=dt.timezone.utc).timestamp())
-    except ValueError:
-        sys.exit(f"Invalid date '{value}', expected YYYY-MM-DD")
-
-
 def fetch_posts(params, tries=6):
     url = f"{API_BASE}?{urllib.parse.urlencode(params)}"
     for attempt in range(1, tries + 1):
-        req = urllib.request.Request(url, headers={"User-Agent": "reddit-yt-finder/1.0"})
+        req = urllib.request.Request(url, headers=HEADERS)
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
@@ -121,9 +117,9 @@ def extract_links(post, terms):
     }
 
 
-def scan_subreddit(subreddit, terms, max_pages, after_ts, before_ts, delay, cache_file, resume):
+def scan_subreddit(subreddit, terms, max_pages, delay, cache_file, resume):
     found = {}
-    before = before_ts
+    before = None
 
     if resume and os.path.exists(cache_file):
         try:
@@ -131,7 +127,7 @@ def scan_subreddit(subreddit, terms, max_pages, after_ts, before_ts, delay, cach
                 saved = json.load(cf)
             if saved.get("subreddit") == subreddit and saved.get("terms") == terms:
                 found = saved.get("found", {})
-                before = saved.get("cursor", before)
+                before = saved.get("cursor")
                 print(f"Resumed with {len(found)} links (continuing before cursor {before})...")
             else:
                 print("Checkpoint was made for a different search, starting fresh.")
@@ -140,8 +136,6 @@ def scan_subreddit(subreddit, terms, max_pages, after_ts, before_ts, delay, cach
 
     for page in range(1, max_pages + 1):
         params = {"subreddit": subreddit, "limit": 100, "sort": "desc", "fields": FIELDS}
-        if after_ts:
-            params["after"] = after_ts
         if before:
             params["before"] = int(before)
 
@@ -178,7 +172,7 @@ def check_oembed(item):
         + urllib.parse.quote(item["youtube_url"], safe="")
         + "&format=json"
     )
-    req = urllib.request.Request(oembed, headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(oembed, headers={"User-Agent": HEADERS["User-Agent"]})
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             meta = json.loads(resp.read().decode("utf-8"))
@@ -230,15 +224,12 @@ def main():
     search_input = (search_input or "").strip()
     terms = [t.lower() for t in search_input.split() if t]
 
-    after_ts = date_to_ts(args.after) if args.after else None
-    before_ts = date_to_ts(args.before) if args.before else None
-
     all_records = {}
     for sub in subreddits:
         cache_file = f"ytfinder_cache_{sub}.json"
         print(f"\nScanning r/{sub} ({max(1, args.max_pages)} pages max, "
               f"search: {' '.join(terms) if terms else 'any'})...")
-        records = scan_subreddit(sub, terms, args.max_pages, after_ts, before_ts, args.delay, cache_file, args.resume)
+        records = scan_subreddit(sub, terms, args.max_pages, args.delay, cache_file, args.resume)
         for r in records:
             all_records.setdefault(r["video_id"], r)
 
