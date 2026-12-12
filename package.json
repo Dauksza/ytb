@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check src/index.js && node --check scripts/deploy.mjs",
+    "check": "node --check src/index.js && node --check scripts/deploy.mjs && node --test tests/worker.test.mjs",
     "deploy": "node scripts/deploy.mjs",
     "deploy:production": "node scripts/deploy.mjs --production",
     "deploy:dry-run": "node scripts/deploy.mjs --dry-run"
