@@ -1,6 +1,8 @@
 name: Deploy Cloudflare Worker
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       production:
@@ -36,12 +38,14 @@ jobs:
       - run: npm run check
       - run: npm run deploy:dry-run
       - name: Check Cloudflare credentials
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets."
             exit 1
           fi
       - name: Deploy
+        if: github.event_name == 'workflow_dispatch' || (env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '')
         env:
           PRODUCTION: ${{ inputs.production }}
           INITIALIZE: ${{ inputs.initialize }}
