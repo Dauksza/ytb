@@ -71,7 +71,7 @@ def main():
     now_ts = int(time.time())
     seen_ids = set()
     seen_slugs = set()
-    sql_lines = ["BEGIN TRANSACTION;"]
+    sql_lines = ["-- Add new catalog entries only; preserve existing records."]
 
     for idx, item in enumerate(records):
         vid = (item.get("video_id") or "").strip()
@@ -101,7 +101,7 @@ def main():
         created_at = now_ts - (idx * 60)
 
         stmt = (
-            "INSERT OR REPLACE INTO videos "
+            "INSERT OR IGNORE INTO videos "
             "(video_id, slug, youtube_url, title, category, sub_collection, author_name, author_handle, author_url, thumbnail_url, curator_summary, embeddable, status, created_at, verified_at) "
             f"VALUES ({sql_escape(vid)}, {sql_escape(slug)}, {sql_escape(youtube_url)}, {sql_escape(title)}, "
             f"{sql_escape(cat_slug)}, NULL, {sql_escape(author_name)}, {sql_escape(author_handle)}, "
@@ -111,7 +111,6 @@ def main():
         if (idx + 1) % 10 == 0:
             print(f"Processed {idx + 1}/{len(records)} records...")
 
-    sql_lines.append("COMMIT;")
     with open(OUTPUT_SQL, "w", encoding="utf-8") as out:
         out.write("\n".join(sql_lines))
 
