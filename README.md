@@ -1,60 +1,56 @@
-# ytboob.net
+# ytboob.net — Cloudflare deployment
 
-A curated, SEO-optimized video catalog engine for Cloudflare Workers + D1. Videos are never hosted — every entry links to / embeds YouTube, with automated dead-link verification.
+This repository provides the D1-backed SSR Worker. The former SPA files are not used by this Worker. The existing production Worker and its Durable Object counters must not be overwritten or deleted.
 
-## Architecture
+## Deploy from your computer
 
-| File | Purpose |
-|---|---|
-| `src/index.js` | Edge Worker: SSR HTML for `/`, `/directory`, category hubs, `/watch/<slug>`, `/creator/<handle>`, `/pro`, `/sitemap.xml`, `/robots.txt`, Stripe webhook, and the 6-hour dead-link verifier cron |
-| `schema.sql` | D1 schema: `videos`, `sponsors`, `pro_members` |
-| `enrich_and_seed.py` | Local pipeline: reads `unified_catalog.json`, generates 2-sentence SEO summaries via local Ollama (`qwen2.5:7b`), builds `seed.sql` |
-| `wrangler.toml` | Worker config: D1 binding, cron trigger, required secrets |
+Requires Node.js 22+ and access to the correct Cloudflare account.
 
-(The earlier MyTube SPA files — `index.html`, `app.js`, `styles.css`, `functions/` — are still in the repo but are not part of the Worker deployment and can be deleted.)
-
-## Deployment sequence
-
-```bash
-# 1. Create the D1 database, then paste its id into wrangler.toml
-npx wrangler d1 create ytboob-db
-
-# 2. Apply the schema (drops + recreates videos/sponsors, creates pro_members)
-npx wrangler d1 execute ytboob-db --remote --file=./schema.sql
-
-# 3. Enrich + seed (on your local machine with Ollama running qwen2.5:7b)
-python enrich_and_seed.py
-npx wrangler d1 execute ytboob-db --remote --file=./seed.sql
-
-# 4. Set secrets
-npx wrangler secret put STRIPE_PRO_LINK         # Stripe Payment Link for Pro checkout
-npx wrangler secret put STRIPE_WEBHOOK_SECRET   # whsec_... (see webhook setup below)
-npx wrangler secret put PRO_SESSION_SECRET      # any long random string
-npx wrangler secret put STRIPE_SECRET_KEY       # optional, enables instant activation
-
-# 5. Deploy
-npx wrangler deploy
+```powershell
+npm install
+npx wrangler login
+npx wrangler d1 list
+npm run check
+npm run deploy:dry-run
 ```
 
-## Pro membership (ad-free)
+If the intended D1 database does not exist, explicitly create it with `npx wrangler d1 create ytboob-db`. If your intended database uses a different name, set `D1_DATABASE_NAME` in your environment. Optionally set `D1_DATABASE_ID` to enforce the expected UUID. Do not bind the catalog-review database as the live catalog.
 
-- **Checkout:** `/pro` links to your Stripe Payment Link (`STRIPE_PRO_LINK`).
-- **Webhook:** add a Stripe webhook endpoint pointing at `https://ytboob.net/webhook/stripe` subscribed to `checkout.session.completed`, `customer.subscription.deleted`, and `invoice.payment_failed`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. Signatures are verified (HMAC-SHA256, 5-minute replay window) before any DB write.
-- **Activation, two ways:**
-  1. If `STRIPE_SECRET_KEY` is set and Stripe redirects back to `/pro/success?session_id=...`, the session is verified with the Stripe API and the Pro cookie is issued instantly.
-  2. Otherwise, the subscriber enters their email at `/pro/activate` — if an active `pro_members` row exists (created by the webhook), the cookie is issued.
-- **Cookie:** `pro_session` is HttpOnly, Secure, SameSite=Lax, signed with HMAC-SHA256 (`PRO_SESSION_SECRET`), 30-day expiry, and re-checked against the live `pro_members.status` on every request — cancellations take effect immediately.
-- **Effect:** `renderAdSlot()` and `renderSponsorBanner()` return empty for Pro sessions, so no ad containers are rendered at all (zero CLS either way; the nav shows `Pro ✓`).
+Preview (initializes missing tables without deleting existing records):
 
-## SEO features
+```powershell
+npm run deploy -- --initialize
+```
 
-- Self-referencing canonicals, per-page titles/descriptions
-- `WebSite` + SearchAction, `BreadcrumbList`, `CollectionPage`, `VideoObject` JSON-LD
-- Dynamic `/sitemap.xml` (hubs, watch pages, creator pages) and `/robots.txt`
-- Reserved-height ad slots (CLS = 0), lazy-loaded thumbnails, dimension attributes on images
-- Directory/category pagination is `noindex, follow`
+For subsequent preview deployments, run `npm run deploy`. The script discovers the exact database UUID, checks the schema and creates a separate Worker named `ytboob-ytb-preview`. Preview has no production routes or cron. Test its workers.dev URL at /healthz, /directory, /watch/... and /sitemap.xml. Preview uses the selected database, so watch-page counters can change.
 
-## Operations
+## Import catalog data
 
-- **Dead-link verifier:** cron `0 */6 * * *` checks the 50 least-recently-verified videos via YouTube oEmbed; 200 → refresh `verified_at`, 401/403 → `embeddable = 0` (external link card), 404/400 → `status = 'dead'` (removed from all listings).
-- **Canonical origin** is hard-coded to `https://ytboob.net` in `src/index.js` (`SITE_ORIGIN`) — workers.dev previews will show production canonicals, which is intentional for a single-production-domain setup.
+The schema is non-destructive. If a new database is empty, prepare a verified catalog in `unified_catalog.json` and run `python enrich_and_seed.py` with local Ollama available. Review the generated SQL before importing it; it adds missing rows without replacing existing entries or changing moderation state. Run `npx wrangler d1 execute ytboob-db --remote --file=seed.sql` using the selected database name and the Cloudflare account you verified. Never run an old seed containing REPLACE or DROP against production.
+
+## Production cutover
+
+First verify preview, confirm the catalog is complete, record the original Worker/domain bindings and check the required integrations (ads, API endpoints, uploads and counters). This new Worker does not contain the old Worker's counter class or complete advertising/upload implementation. Production will use a separate Worker named `ytboob-ytb`, preserving the original `ytboob` Worker and its Durable Object state. Only the apex domain is configured in the new Worker; ads.ytboob.net remains on the old Worker.
+
+```powershell
+npm run deploy:production
+```
+
+The script refuses an empty catalog or invalid schema. Cloudflare may require manually reassigning the existing Custom Domain to the new Worker in its dashboard. Verify https://ytboob.net/healthz returns ok:true, app:"ytb" and a positive activeVideos count, plus directory and watch routes. To roll back, restore ytboob.net to the original ytboob Worker in Cloudflare; do not delete either Worker or database.
+
+## GitHub Actions
+
+Repository Settings > Secrets and variables > Actions: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository secrets. Use a scoped Cloudflare token with Workers Scripts edit, D1 edit, account read and Workers Routes edit on the intended zone for production; do not put tokens in tracked files. D1_DATABASE_NAME and D1_DATABASE_ID are optional repository variables.
+
+Run Deploy Cloudflare Worker from Actions. Leave production unchecked for a preview. Check initialize only to create missing tables. Enable production only after preview and integration checks.
+
+## Optional Stripe Pro
+
+Pro checkout is disabled until the Stripe API key, webhook secret, session secret, and payment link are configured for the new Worker. Use Wrangler secret put with --name ytboob-ytb or the Cloudflare dashboard. Names: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PRO_SESSION_SECRET, STRIPE_PRO_LINK. Configure verified checkout return URLs and the /webhook/stripe endpoint. Email-only activation is disabled because knowing a customer's email is not authentication. Membership-specific HTML is not publicly cached.
+
+## Health and operational checks
+
+- /healthz validates the live D1 binding and reports active catalog count.
+- /robots.txt and /sitemap.xml are generated by the Worker.
+- Production runs the six-hour verifier; preview does not.
+- DNS requires no origin IP change.
