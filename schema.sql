@@ -1,11 +1,9 @@
 -- ytboob.net D1 schema
 -- Run: npx wrangler d1 execute ytboob-db --remote --file=./schema.sql
--- WARNING: re-running drops and recreates the catalog + sponsor tables.
+-- Idempotent initialization only. Never drops or replaces existing data.
 
-DROP TABLE IF EXISTS videos;
-DROP TABLE IF EXISTS sponsors;
 
-CREATE TABLE videos (
+CREATE TABLE IF NOT EXISTS videos (
   video_id TEXT PRIMARY KEY,
   slug TEXT UNIQUE NOT NULL,
   youtube_url TEXT NOT NULL,
@@ -24,7 +22,7 @@ CREATE TABLE videos (
   verified_at INTEGER NOT NULL
 );
 
-CREATE TABLE sponsors (
+CREATE TABLE IF NOT EXISTS sponsors (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slot_key TEXT NOT NULL,          -- 'global_top' | 'artwork' | 'fashion' | 'non-explicit-films' | 'documentaries' | 'instructional-videos'
   brand_name TEXT NOT NULL,
@@ -47,9 +45,9 @@ CREATE TABLE IF NOT EXISTS pro_members (
   updated_at INTEGER NOT NULL
 );
 
-CREATE INDEX idx_videos_cat_created ON videos(status, category, created_at DESC);
-CREATE INDEX idx_videos_sub_created ON videos(status, sub_collection, created_at DESC);
-CREATE INDEX idx_videos_creator ON videos(status, author_handle, created_at DESC);
-CREATE INDEX idx_videos_verified ON videos(status, verified_at ASC);
-CREATE INDEX idx_pro_members_customer ON pro_members(stripe_customer);
-CREATE INDEX idx_pro_members_subscription ON pro_members(stripe_subscription);
+CREATE INDEX IF NOT EXISTS idx_videos_cat_created ON videos(status, category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_videos_sub_created ON videos(status, sub_collection, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_videos_creator ON videos(status, author_handle, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_videos_verified ON videos(status, verified_at ASC);
+CREATE INDEX IF NOT EXISTS idx_pro_members_customer ON pro_members(stripe_customer);
+CREATE INDEX IF NOT EXISTS idx_pro_members_subscription ON pro_members(stripe_subscription);
