@@ -1,11 +1,18 @@
-name = "mytube"
-compatibility_date = "2024-09-01"
-pages_build_output_dir = "."
+name = "ytboob"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
 
-# D1 database binding. Create the database, put its id below, and run schema.sql.
-#   npx wrangler d1 create mytube-db
-#   npx wrangler d1 execute mytube-db --remote --file=schema.sql
 [[d1_databases]]
 binding = "DB"
-database_name = "mytube-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "ytboob-db"
+database_id = "<YOUR_D1_DATABASE_ID>"
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+# Secrets (set with `npx wrangler secret put <NAME>`):
+#   STRIPE_PRO_LINK       - your Stripe Payment Link for /pro checkout
+#   STRIPE_WEBHOOK_SECRET - whsec_... for the /webhook/stripe endpoint
+#   PRO_SESSION_SECRET    - random string used to sign the pro_session cookie
+#   STRIPE_SECRET_KEY     - (optional) sk_live_... enables instant activation
+#                           on the /pro/success?session_id=... redirect

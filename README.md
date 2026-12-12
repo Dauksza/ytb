@@ -1,79 +1,60 @@
-# MyTube
+# ytboob.net
 
-A YouTube-style website where you paste YouTube links (or upload a JSON file of links) and watch them through the official YouTube embed player. **No video is ever uploaded or hosted** — playback streams straight from YouTube via `youtube-nocookie.com` iframes.
+A curated, SEO-optimized video catalog engine for Cloudflare Workers + D1. Videos are never hosted — every entry links to / embeds YouTube, with automated dead-link verification.
 
-Includes **user accounts, profiles, and a community forum**.
-
-## Files
+## Architecture
 
 | File | Purpose |
 |---|---|
-| `index.html`, `app.js`, `styles.css` | The whole front-end (no build step, no dependencies) |
-| `functions/api/[[route]].js` | Cloudflare Pages Function — accounts, sessions, videos, forum API |
-| `schema.sql` | D1 (SQLite) schema: users, sessions, videos, threads, posts |
-| `wrangler.toml` | Cloudflare Pages config with the D1 binding |
-| `sample-playlist.json` | Example JSON playlist you can upload in the "Add videos" dialog |
+| `src/index.js` | Edge Worker: SSR HTML for `/`, `/directory`, category hubs, `/watch/<slug>`, `/creator/<handle>`, `/pro`, `/sitemap.xml`, `/robots.txt`, Stripe webhook, and the 6-hour dead-link verifier cron |
+| `schema.sql` | D1 schema: `videos`, `sponsors`, `pro_members` |
+| `enrich_and_seed.py` | Local pipeline: reads `unified_catalog.json`, generates 2-sentence SEO summaries via local Ollama (`qwen2.5:7b`), builds `seed.sql` |
+| `wrangler.toml` | Worker config: D1 binding, cron trigger, required secrets |
 
-## Deploy to Cloudflare Pages (from your repo)
+(The earlier MyTube SPA files — `index.html`, `app.js`, `styles.css`, `functions/` — are still in the repo but are not part of the Worker deployment and can be deleted.)
 
-1. **Push this folder to a Git repo** (GitHub/GitLab — Cloudflare Pages connects to either).
-2. In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to Git**, pick the repo.
-   - Build command: *(none)*
-   - Build output directory: `/` (root)
-   Cloudflare auto-detects `functions/` and deploys the API alongside the static site.
-3. **Create the database:**
-   ```bash
-   npx wrangler login
-   npx wrangler d1 create mytube-db
-   npx wrangler d1 execute mytube-db --remote --file=schema.sql
-   ```
-4. **Bind the database:** in your Pages project → *Settings → Bindings (or Functions → D1 database bindings)*, add a D1 binding named **`DB`** pointing at `mytube-db`. (Or paste the real `database_id` into `wrangler.toml`.)
-5. Redeploy. Visit `https://<your-site>.pages.dev/api/health` — it should return `{"ok":true}`.
-
-### Local development
+## Deployment sequence
 
 ```bash
-npx wrangler pages dev .        # full stack: static + Functions + local D1
+# 1. Create the D1 database, then paste its id into wrangler.toml
+npx wrangler d1 create ytboob-db
+
+# 2. Apply the schema (drops + recreates videos/sponsors, creates pro_members)
+npx wrangler d1 execute ytboob-db --remote --file=./schema.sql
+
+# 3. Enrich + seed (on your local machine with Ollama running qwen2.5:7b)
+python enrich_and_seed.py
+npx wrangler d1 execute ytboob-db --remote --file=./seed.sql
+
+# 4. Set secrets
+npx wrangler secret put STRIPE_PRO_LINK         # Stripe Payment Link for Pro checkout
+npx wrangler secret put STRIPE_WEBHOOK_SECRET   # whsec_... (see webhook setup below)
+npx wrangler secret put PRO_SESSION_SECRET      # any long random string
+npx wrangler secret put STRIPE_SECRET_KEY       # optional, enables instant activation
+
+# 5. Deploy
+npx wrangler deploy
 ```
 
-Without wrangler (e.g. `python3 -m http.server`), the site still works in **demo mode**: accounts, forum and video library live in that browser's localStorage only. The front-end auto-detects which mode it's in by probing `/api/health`.
+## Pro membership (ad-free)
 
-## Features
+- **Checkout:** `/pro` links to your Stripe Payment Link (`STRIPE_PRO_LINK`).
+- **Webhook:** add a Stripe webhook endpoint pointing at `https://ytboob.net/webhook/stripe` subscribed to `checkout.session.completed`, `customer.subscription.deleted`, and `invoice.payment_failed`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. Signatures are verified (HMAC-SHA256, 5-minute replay window) before any DB write.
+- **Activation, two ways:**
+  1. If `STRIPE_SECRET_KEY` is set and Stripe redirects back to `/pro/success?session_id=...`, the session is verified with the Stripe API and the Pro cookie is issued instantly.
+  2. Otherwise, the subscriber enters their email at `/pro/activate` — if an active `pro_members` row exists (created by the webhook), the cookie is issued.
+- **Cookie:** `pro_session` is HttpOnly, Secure, SameSite=Lax, signed with HMAC-SHA256 (`PRO_SESSION_SECRET`), 30-day expiry, and re-checked against the live `pro_members.status` on every request — cancellations take effect immediately.
+- **Effect:** `renderAdSlot()` and `renderSponsorBanner()` return empty for Pro sessions, so no ad containers are rendered at all (zero CLS either way; the nav shows `Pro ✓`).
 
-- **YouTube look & feel** — dark theme, logo, search bar, sidebar, category chips, grid with thumbnails from `i.ytimg.com`.
-- **Add videos** by pasting links (`watch?v=`, `youtu.be/`, `shorts/`, `embed/`, `live/`, or a bare 11-char ID) or uploading a JSON file:
-  ```json
-  ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
-  ```
-  ```json
-  [{ "url": "https://youtu.be/9bZkp7q19f0", "title": "GANGNAM STYLE", "channel": "officialpsy", "category": "music" }]
-  ```
-  ```json
-  { "videos": [ ...any of the above... ] }
-  ```
-- **Pre-roll ads** before every video: 2 back-to-back sponsor ads with "Ad 1 of 2 · 0:07" counter, progress bar, yellow Ad badge, "Skip Ad ▸" after 5s, then the video autoplays.
-- **In-feed ads** every 4 video cards (and every 5 forum threads), **sidebar ads** on home/watch/thread pages, plus a banner ad on the watch page. All clearly labeled *Sponsored*.
-- **Accounts & profiles** — sign up / sign in (username + password, hashed with salt; sessions are HttpOnly cookies). Profiles show bio, join date, threads started, and videos added.
-- **Forum** — threads and replies, OP badges, "Up next" style sorting by activity, user links everywhere.
-- **Search & category filters** for the video library.
+## SEO features
 
-## API (Cloudflare Pages Function)
+- Self-referencing canonicals, per-page titles/descriptions
+- `WebSite` + SearchAction, `BreadcrumbList`, `CollectionPage`, `VideoObject` JSON-LD
+- Dynamic `/sitemap.xml` (hubs, watch pages, creator pages) and `/robots.txt`
+- Reserved-height ad slots (CLS = 0), lazy-loaded thumbnails, dimension attributes on images
+- Directory/category pagination is `noindex, follow`
 
-| Method | Route | Description |
-|---|---|---|
-| GET | `/api/health` | `{ok:true}` |
-| POST | `/api/signup` | `{username, password, bio}` |
-| POST | `/api/login` | `{username, password}` |
-| POST | `/api/logout` | clears session |
-| GET | `/api/me` | current user or `null` |
-| GET/POST | `/api/videos` | list / add videos |
-| GET/POST | `/api/threads` | list / create threads |
-| GET | `/api/threads/:id` | thread + posts |
-| POST | `/api/threads/:id/replies` | reply |
-| GET | `/api/users/:username` | profile, threads, videos |
+## Operations
 
-## Notes
-
-- Some videos disallow embedding — those show YouTube's own "Video unavailable" message inside the player.
-- Ads are demo sponsors defined in `SPONSOR_ADS` in `app.js`; swap in real ad-network tags there if you ever want real monetization.
-- Password hashing here is salted SHA-256 (no external dependencies). For a larger production site consider a stronger KDF (e.g. PBKDF2) or Cloudflare Access.
+- **Dead-link verifier:** cron `0 */6 * * *` checks the 50 least-recently-verified videos via YouTube oEmbed; 200 → refresh `verified_at`, 401/403 → `embeddable = 0` (external link card), 404/400 → `status = 'dead'` (removed from all listings).
+- **Canonical origin** is hard-coded to `https://ytboob.net` in `src/index.js` (`SITE_ORIGIN`) — workers.dev previews will show production canonicals, which is intentional for a single-production-domain setup.
