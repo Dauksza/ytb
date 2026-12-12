@@ -41,6 +41,15 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
+    if (path === "/healthz") {
+      try {
+        const row = await env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE status = 'active'").first();
+        return Response.json({ ok: true, activeVideos: Number(row.total), app: "ytb" }, { headers: { "cache-control": "no-store" } });
+      } catch (_) {
+        return Response.json({ ok: false, app: "ytb" }, { status: 503, headers: { "cache-control": "no-store" } });
+      }
+    }
+
     if (path === "/robots.txt") {
       return new Response(
         `User-agent: *\nAllow: /\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`,
@@ -246,15 +255,16 @@ async function handleStripeWebhook(request, env) {
 
 async function handleProSuccess(url, request, env) {
   const sessionId = url.searchParams.get("session_id");
-  if (sessionId && env.STRIPE_SECRET_KEY) {
+  if (sessionId && env.STRIPE_SECRET_KEY && proSecret(env)) {
     const res = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
       headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }
     });
     if (res.ok) {
       const s = await res.json();
       const email = (s.customer_details && s.customer_details.email) || s.customer_email;
-      if (s.payment_status === "paid" && email) {
-        return proWelcomeRedirect(email, env);
+      if (s.payment_status === "paid" && s.mode === "subscription" && email) {
+        const member = await env.DB.prepare("SELECT status, stripe_subscription FROM pro_members WHERE email = ? COLLATE NOCASE LIMIT 1").bind(email).first();
+        if (member?.status === "active" && member.stripe_subscription === s.subscription) return proWelcomeRedirect(email, env);
       }
     }
   }
@@ -269,20 +279,13 @@ async function proWelcomeRedirect(email, env) {
   });
 }
 
-function proActivateForm(error = "", email = "") {
-  return `
-    <form method="post" action="/pro/activate" class="card activate-form">
-      <h2>Activate Pro on this device</h2>
-      <p>Enter the email you used at checkout. If an active Pro subscription is on file, this browser will be unlocked.</p>
-      ${error ? `<p class="form-error">${esc(error)}</p>` : ""}
-      <input type="email" name="email" required placeholder="you@example.com" value="${esc(email)}" />
-      <button class="btn-primary" type="submit">Activate</button>
-    </form>`;
+function proActivateForm() {
+  return `<section class="card"><h2>Activate Pro</h2><p>Use the verified Stripe checkout completion link. Email-only activation is disabled until ownership verification is available.</p></section>`;
 }
 
 async function handleProPage(request, env, url) {
   const pro = await isPro(request, env);
-  const checkoutUrl = env.STRIPE_PRO_LINK || "#configure-stripe-link";
+  const checkoutUrl = env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && proSecret(env) ? env.STRIPE_PRO_LINK : null;
   const welcome = url.searchParams.get("welcome");
 
   const body = `
@@ -296,7 +299,7 @@ async function handleProPage(request, env, url) {
       </ul>
       ${pro
         ? `<p class="pro-active">Pro is active on this device. All ads and sponsor slots are hidden.</p>`
-        : `<a class="btn-primary" href="${esc(checkoutUrl)}">Join Pro — $7/month</a>`}
+        : checkoutUrl ? `<a class="btn-primary" href="${esc(checkoutUrl)}">Join Pro — $7/month</a>` : `<p>Pro checkout is not yet available.</p>`}
     </section>
     ${pro ? "" : proActivateForm(welcome ? "" : "")}
   `;
@@ -326,18 +329,7 @@ async function handleProActivate(request, env) {
 }
 
 async function handleProActivatePost(request, env) {
-  const form = await request.formData().catch(() => null);
-  const email = form ? String(form.get("email") || "").trim() : "";
-  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return activateError("Enter a valid email address.", email, env);
-  }
-  const row = await env.DB.prepare(
-    `SELECT status FROM pro_members WHERE email = ? COLLATE NOCASE LIMIT 1`
-  ).bind(email).first();
-  if (!row || row.status !== "active") {
-    return activateError("No active Pro subscription found for that email yet. Complete checkout first, then activate.", email, env);
-  }
-  return proWelcomeRedirect(email, env);
+  return new Response("Email-only activation is disabled. Use verified checkout.", { status: 403, headers: { "cache-control": "no-store" } });
 }
 
 async function activateError(message, email, env) {
@@ -924,7 +916,8 @@ function renderShell({ title, description, canonical, body, schema = null, noind
 function htmlHeaders(maxAge = 300) {
   return {
     "content-type": "text/html; charset=utf-8",
-    "cache-control": `public, max-age=${maxAge}, s-maxage=${maxAge}`,
+    "cache-control": "private, no-store",
+    "vary": "Cookie",
     "x-content-type-options": "nosniff"
   };
 }
